@@ -5,9 +5,9 @@ export const ROLES = {
   seer:         { name: '先知',     emoji: '🔮', team: 'village' },
   fortuneTeller:{ name: '占卜師',   emoji: '🧿', team: 'village' },
   apprentice:   { name: '學徒',     emoji: '📖', team: 'village' },
-  beholder:     { name: '守望者',   emoji: '👁️', team: 'village' },
-  watchman:     { name: '守夜人',   emoji: '🏮', team: 'village' },
-  thing:        { name: '怪東西',   emoji: '🖐️', team: 'village' },
+  beholder:     { name: '旁觀者',   emoji: '👁️', team: 'village' },
+  watchman:     { name: '共濟會',   emoji: '🏮', team: 'village' },
+  thing:        { name: '怪形',     emoji: '🖐️', team: 'village', alias: '夜幕之觸' },
   werewolf:     { name: '狼人',     emoji: '🐺', team: 'wolf' },
   minion:       { name: '爪牙',     emoji: '🦇', team: 'wolf' },
   villager:     { name: '村民',     emoji: '👨‍🌾', team: 'village' },
@@ -43,9 +43,9 @@ export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = SLOTS.length;
 
 // 各人數的推薦組合（村民數另計：人數 − 特殊角色數）
-//  2 先知+狼人 → 3–6 加村民 → 7 少1村民、多學徒和1狼人 → 8 村民 → 9 怪東西 → 10 村民
-//  → 11 少怪東西、多1狼人和守望者 → 12 村民 → 13 少守望者、多2守夜人 → 14 村民
-//  → 15 占卜師 → 16 守望者 → 17 怪東西 → 18 村民 → 19 爪牙 → 20 化身幽靈
+//  2 先知+狼人 → 3–6 加村民 → 7 少1村民、多學徒和1狼人 → 8 村民 → 9 怪形 → 10 村民
+//  → 11 少怪形、多1狼人和旁觀者 → 12 村民 → 13 少旁觀者、多2共濟會 → 14 村民
+//  → 15 占卜師 → 16 旁觀者 → 17 怪形 → 18 村民 → 19 爪牙 → 20 化身幽靈
 const PRESETS = {
   2:  { seer: 1, werewolf: 1 },
   7:  { seer: 1, werewolf: 2, apprentice: 1 },
@@ -93,8 +93,8 @@ export function setupWarnings(selected) {
   if (n < MIN_PLAYERS) w.push(`至少需要 ${MIN_PLAYERS} 個角色`);
   if (!c.werewolf) w.push('場上沒有狼人');
   if (c.apprentice && !c.seer && !c.fortuneTeller) w.push('有學徒，但沒有先知或占卜師');
-  if (c.beholder && !c.seer && !c.fortuneTeller && !c.apprentice) w.push('有守望者，但沒有先知、占卜師或學徒');
-  if (c.watchman === 1) w.push('守夜人只有 1 位');
+  if (c.beholder && !c.seer && !c.fortuneTeller && !c.apprentice) w.push('有旁觀者，但沒有先知、占卜師或學徒');
+  if (c.watchman === 1) w.push('共濟會只有 1 位');
   if (c.minion && !c.werewolf) w.push('有爪牙，但沒有狼人');
   return w;
 }

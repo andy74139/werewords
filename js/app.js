@@ -65,7 +65,8 @@ function teamClass(id) {
 function cardHTML(id, { emoji, cls = '', attrs = '', tag = 'div' } = {}) {
   const r = roleInfo(id);
   return `<${tag} class="card ${teamClass(id)} ${cls}" ${attrs}>`
-    + `<span class="card-art">${emoji || r.emoji}</span><span class="card-name">${r.name}</span></${tag}>`;
+    + `<span class="card-art">${emoji || r.emoji}</span>`
+    + `<span class="card-name">${r.alias ? `<small>${r.alias}</small>` : ''}${r.name}</span></${tag}>`;
 }
 
 function renderMain() {
@@ -223,14 +224,14 @@ function buildNight() {
     const thumbs = ['seer', 'fortuneTeller', 'apprentice'].filter(has).map((r) => ROLES[r].name);
     if (thumbs.length) {
       const names = joinNames(thumbs);
-      step('beholder', `守望者，醒過來。${names}，保持閉眼，並豎起大拇指，讓守望者知道你們是誰。`, { hold: true });
-      step('beholder', `${names}，收回大拇指。守望者，閉上眼睛。`);
+      step('beholder', `旁觀者，醒過來。${names}，保持閉眼，並豎起大拇指，讓旁觀者知道你們是誰。`, { hold: true });
+      step('beholder', `${names}，收回大拇指。旁觀者，閉上眼睛。`);
     } else {
-      wakeClose('beholder', '守望者，醒過來。', { hold: true });
+      wakeClose('beholder', '旁觀者，醒過來。', { hold: true });
     }
   }
-  if (has('watchman')) wakeClose('watchman', '守夜人，醒過來，尋找另一位守夜人。', { hold: true });
-  if (has('thing')) wakeClose('thing', '怪東西，醒過來，輕拍你左右其中一位鄰居的肩膀。', { hold: true });
+  if (has('watchman')) wakeClose('watchman', '共濟會，醒過來，尋找另一位共濟會成員。', { hold: true });
+  if (has('thing')) wakeClose('thing', '怪形，醒過來，輕拍你左右其中一位鄰居的肩膀。', { hold: true });
   if (has('werewolf')) wakeClose('werewolf', '狼人，醒過來，尋找其他狼人，並查看魔法咒語。', { view: 'word', hold: true });
   if (has('minion')) {
     if (has('werewolf')) {
@@ -348,9 +349,9 @@ function doppelView() {
     }
     case 'werewolf': return infoView('你成為狼人，稍後與狼人一起醒來。');
     case 'minion': return infoView('你成為爪牙，稍後與爪牙一起醒來。');
-    case 'watchman': return infoView('你成為守夜人，稍後與守夜人一起醒來。');
-    case 'beholder': return infoView('你成為守望者，稍後與守望者一起醒來。');
-    case 'thing': return infoView('你成為怪東西：現在輕拍你左右其中一位鄰居的肩膀。之後不用再醒來。');
+    case 'watchman': return infoView('你成為共濟會成員，稍後與共濟會一起醒來。');
+    case 'beholder': return infoView('你成為旁觀者，稍後與旁觀者一起醒來。');
+    case 'thing': return infoView('你成為怪形（夜幕之觸）：現在輕拍你左右其中一位鄰居的肩膀。之後不用再醒來。');
     case 'villager': return infoView('你成為村民，沒有額外的資訊。');
     default: return infoView('（沒有選擇角色）');
   }
