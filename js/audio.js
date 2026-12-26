@@ -267,24 +267,25 @@ export function speak(text, token) {
 
   return new Promise((resolve) => {
     const id = ++speechSeq;
+    const est = estimateSec(text);
     let done = false;
-    let started = false;
     let utter = null;
-    let guard = null;
-    let retry = null;
-    const detach = () => { if (utter) { utter.onstart = utter.onend = utter.onerror = null; } };
+    let timer = null;
+    const arm = (fn, ms) => { clearTimeout(timer); timer = setTimeout(fn, ms); };
+    const detach = () => { if (utter) { utter.onstart = utter.onboundary = utter.onend = utter.onerror = null; } };
     const finish = () => {
       if (done) return;
       done = true;
-      clearTimeout(guard);
-      clearTimeout(retry);
+      clearTimeout(timer);
       detach();
       if (current === utter) current = null;
       if (id === speechSeq) duck(false);
       resolve();
     };
-    const say = () => {
+    const say = (onSilent) => {
       if (done) return;
+      // 等待期間已被停止，或已經有新的語音，不要動到它
+      if (id !== speechSeq) { finish(); return; }
       detach();
       const u = new SpeechSynthesisUtterance(text);
       const v = pickVoice();
@@ -292,44 +293,40 @@ export function speak(text, token) {
       u.lang = v?.lang || 'zh-TW';
       u.rate = settings.voiceRate;
       u.volume = settings.voiceVolume / 100;
-      u.onstart = () => { started = true; };
+      // 確定開始唸了：不再重試，只留保底時間（iOS 偶爾不觸發 onend）
+      u.onstart = u.onboundary = () => {
+        u.onstart = u.onboundary = null;
+        arm(finish, (est * 2 + 4) * 1000);
+      };
       u.onend = finish;
       u.onerror = finish;
       utter = u;
       current = u; // 保留參照，避免 iOS 回收物件後不觸發 onend
       speechSynthesis.resume();
       speechSynthesis.speak(u);
+      // 沒收到 onstart 不代表沒出聲：有些平板的語音引擎啟動慢，或很晚才通知、甚至不通知。
+      // 太早 cancel 會把正在唸的句子切斷，所以等到足夠唸完整句還沒有任何回應，才當作卡住。
+      arm(onSilent, (est * 1.5 + 3) * 1000);
+    };
+    const restart = () => {
+      if (id !== speechSeq) { finish(); return; }
+      detach();
+      speechSynthesis.cancel();
+      arm(() => say(finish), 120);
     };
 
-    token?.onCancel(() => { detach(); speechSynthesis.cancel(); finish(); });
-    // iOS 偶爾不觸發 onend，用估計時間保底
-    guard = setTimeout(finish, (estimateSec(text) * 2 + 4) * 1000);
+    token?.onCancel(() => {
+      if (done) return;
+      detach();
+      speechSynthesis.cancel();
+      finish();
+    });
     duck(true);
 
     // iOS 在 cancel() 後立刻 speak() 可能整個卡住，所以先等一下再唸
     const busy = speechSynthesis.speaking || speechSynthesis.pending;
     if (busy) speechSynthesis.cancel();
-    const t0 = Date.now();
-    setTimeout(() => {
-      say();
-      // 1.5 秒內沒開始唸，就重設語音引擎再試一次
-      retry = setTimeout(() => {
-        if (started || done) return;
-        detach();
-        speechSynthesis.cancel();
-        setTimeout(() => {
-          say();
-          retry = setTimeout(() => {
-            if (started || done) return;
-            // 語音引擎沒有反應：改用估計的閱讀時間，避免每一頁都卡住很久
-            detach();
-            speechSynthesis.cancel();
-            clearTimeout(guard);
-            guard = setTimeout(finish, Math.max(0, estimateSec(text) * 1000 - (Date.now() - t0)));
-          }, 1500);
-        }, 120);
-      }, 1500);
-    }, busy ? 120 : 0);
+    arm(() => say(restart), busy ? 120 : 0);
   });
 }
 
@@ -337,6 +334,7 @@ let speechSeq = 0;
 let current = null;
 
 export function stopSpeech() {
+  speechSeq++; // 讓還在等待或準備重試的語音作廢
   if ('speechSynthesis' in window && (speechSynthesis.speaking || speechSynthesis.pending)) speechSynthesis.cancel();
   duck(false);
 }
