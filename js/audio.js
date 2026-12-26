@@ -48,6 +48,61 @@ function ensureCtx() {
   return ctx;
 }
 
+/* iOS 會因為語音、來電、切到背景等中斷 Web Audio，之後不一定會自己恢復 */
+let resumeAt = 0;      // 上次嘗試恢復的時間
+let failedTaps = 0;    // 點了畫面仍無法恢復的次數
+let clockValue = -1;   // 上次看到的音訊時鐘
+let clockAt = 0;       // 音訊時鐘上次前進的時間
+
+function resumeCtx() {
+  if (!ctx || ctx.state === 'running') return;
+  resumeAt = performance.now();
+  ctx.resume().catch(() => {});
+}
+
+/** 丟掉壞掉的 AudioContext，換一個新的，並接回音樂 */
+function rebuildCtx() {
+  const old = ctx;
+  ctx = null;
+  old.close?.().catch(() => {});
+  failedTaps = 0;
+  clockValue = -1;
+  if (!ensureCtx()) return;
+  resumeCtx();
+  if (musicTimer) {
+    nextAt = 0; // 新時鐘從 0 開始，下次排程會重新對時
+    applyMusicLevel(0.15);
+  }
+}
+
+/** 音樂播放中定期呼叫；音訊正常才回傳 true */
+function audioReady() {
+  const now = performance.now();
+  if (ctx.state !== 'running') {
+    clockValue = -1;
+    // 語音進行中不要搶回音訊，否則會把語音切斷；唸完後 finish() 會恢復
+    if (!current && now - resumeAt > 500) resumeCtx();
+    return false;
+  }
+  failedTaps = 0;
+  if (ctx.currentTime !== clockValue) {
+    clockValue = ctx.currentTime;
+    clockAt = now;
+  } else if (now - clockAt > 2000 && !current) {
+    // 狀態顯示 running，但時鐘不動：這個 AudioContext 已經壞了
+    rebuildCtx();
+    return false;
+  }
+  return true;
+}
+
+// iOS 有時只允許在點擊當下恢復聲音，所以每次點畫面都檢查一次
+document.addEventListener('click', () => {
+  if (!musicTimer || !ctx || ctx.state === 'running') return;
+  if (++failedTaps > 1) rebuildCtx();
+  else resumeCtx();
+}, true);
+
 let speechUnlocked = false;
 
 /** 必須在使用者點擊時呼叫（iOS 限制） */
@@ -56,8 +111,8 @@ export function unlockAudio() {
     // iOS 17+：即使開了靜音鍵也能出聲
     if (navigator.audioSession) navigator.audioSession.type = 'playback';
   } catch { /* 不支援就略過 */ }
-  const c = ensureCtx();
-  if (c && c.state !== 'running') c.resume().catch(() => {});
+  ensureCtx();
+  resumeCtx();
   // 語音只需要在第一次點擊時解鎖一次；重複送出靜音句子在 iOS 上反而會讓語音佇列卡住
   if (!speechUnlocked && 'speechSynthesis' in window) {
     speechUnlocked = true;
@@ -69,7 +124,7 @@ export function unlockAudio() {
 
 // iOS 從背景回來或被語音打斷後，Web Audio 可能停在 suspended／interrupted
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && ctx && ctx.state !== 'running') ctx.resume().catch(() => {});
+  if (document.visibilityState === 'visible') resumeCtx();
 });
 
 const midi = (m) => 440 * Math.pow(2, (m - 69) / 12);
@@ -150,10 +205,7 @@ function applyMusicLevel(ramp = 0.3) {
 }
 
 function scheduleMusic() {
-  if (ctx.state !== 'running') {
-    ctx.resume().catch(() => {});
-    return;
-  }
+  if (!audioReady()) return;
   // 計時器被瀏覽器延遲（背景、語音中斷）時，跳過錯過的拍子，不要一次補排大量音符
   if (nextAt < ctx.currentTime) nextAt = ctx.currentTime + 0.05;
   while (nextAt < ctx.currentTime + 0.15) {
@@ -280,6 +332,7 @@ export function speak(text, token) {
       detach();
       if (current === utter) current = null;
       if (id === speechSeq) duck(false);
+      if (!current && musicTimer) resumeCtx();
       resolve();
     };
     const say = (onSilent) => {
